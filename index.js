@@ -69,13 +69,13 @@ function dialViaProxy(line, host, port, cb) {
     if (idx === -1) { if (resp.length > 8192) { done = true; sock.destroy(); cb(new Error('bad proxy resp')); } return; }
     done = true;
     const head = resp.subarray(0, idx).toString('latin1');
-    if (!/^HTTP\/1\.[01] 200/.test(head)) { sock.destroy(); cb(new Error('proxy refused')); return; }
+    if (!/^HTTP\/1\.[01] 200/.test(head)) { sock.destroy(); console.log('proxy refused:', head.split('\r\n')[0]); cb(new Error('proxy refused')); return; }
     const rest = resp.subarray(idx + 4);
     sock.removeAllListeners('data');
     cb(null, sock, rest);
   });
-  sock.on('error', (e) => { if (!done) { done = true; cb(e); } });
-  sock.setTimeout(15000, () => { if (!done) { done = true; sock.destroy(); cb(new Error('proxy timeout')); } });
+  sock.on('error', (e) => { if (!done) { done = true; console.log('dial error:', e.message); cb(e); } });
+  sock.setTimeout(15000, () => { if (!done) { done = true; sock.destroy(); console.log('dial timeout to', line.ur_host); cb(new Error('proxy timeout')); } });
 }
 
 wss.on('connection', (ws, req) => {
@@ -121,8 +121,10 @@ wss.on('connection', (ws, req) => {
 
     headerDone = true;
     const rest = buf.subarray(headerEnd);
+    console.log('vless conn', line.id, '->', host + ':' + port);
     dialViaProxy(line, host, port, (err, sock, proxyRest) => {
       if (err) return fail();
+      console.log('dial ok', line.id);
       remote = sock;
       remote.setTimeout(0);
       ws.send(Buffer.from([0, 0]));
