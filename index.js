@@ -48,6 +48,17 @@ const server = http.createServer((req, res) => {
 
 const wss = new WebSocketServer({ noServer: true });
 
+// WS heartbeat: some hosts (Eurobase) kill connections idle >60s.
+// Ping every 25s; terminate peers that miss a pong.
+const heartbeat = setInterval(() => {
+  wss.clients.forEach((ws) => {
+    if (ws.isAlive === false) { ws.terminate(); return; }
+    ws.isAlive = false;
+    try { ws.ping(); } catch {}
+  });
+}, 25000);
+wss.on('close', () => clearInterval(heartbeat));
+
 server.on('upgrade', (req, socket, head) => {
   let pathname;
   try { pathname = new URL(req.url, 'http://x').pathname; } catch { socket.destroy(); return; }
@@ -79,6 +90,8 @@ function dialViaProxy(line, host, port, cb) {
 }
 
 wss.on('connection', (ws, req) => {
+  ws.isAlive = true;
+  ws.on('pong', () => { ws.isAlive = true; });
   const line = req._line;
   let buf = Buffer.alloc(0);
   let remote = null;
